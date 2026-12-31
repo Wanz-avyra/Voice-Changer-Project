@@ -3,6 +3,17 @@ plugins {
   alias(libs.plugins.compose.compiler)
 }
 
+val releaseKeystorePath = System.getenv("RELEASE_KEYSTORE_PATH")
+val releaseKeystorePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+val releaseKeyAlias = System.getenv("RELEASE_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+val useReleaseSigning = listOf(
+  releaseKeystorePath,
+  releaseKeystorePassword,
+  releaseKeyAlias,
+  releaseKeyPassword,
+).all { !it.isNullOrBlank() }
+
 android {
   namespace = "com.ddvoicechanger.app"
   compileSdk = 36
@@ -15,11 +26,23 @@ android {
     versionName = "1.0.0"
   }
 
+  val releaseSigningConfig = if (useReleaseSigning) {
+    signingConfigs.create("release").apply {
+      storeFile = file(releaseKeystorePath!!)
+      storePassword = releaseKeystorePassword!!
+      keyAlias = releaseKeyAlias!!
+      keyPassword = releaseKeyPassword!!
+    }
+  } else {
+    null
+  }
+
   buildTypes {
     release {
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      signingConfig = releaseSigningConfig
     }
   }
 

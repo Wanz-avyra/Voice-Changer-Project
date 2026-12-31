@@ -5,17 +5,17 @@ APK Android real-time voice changer berbasis **Kotlin + Jetpack Compose**, denga
 Source proyek ini berdasarkan:
 https://github.com/darshilsingh37-commits/ddvoicechanger-android
 
-## Build APK di GitHub Actions
+## Build release APK di GitHub Actions
 
-Workflow tersedia di `.github/workflows/build-apk.yml` dan otomatis berjalan saat push ke branch `main`/`master`, atau bisa dijalankan manual melalui **Actions → Build debug APK → Run workflow**.
+Workflow tersedia di `.github/workflows/build-apk.yml` dan otomatis berjalan saat push ke branch `main`/`master`, atau bisa dijalankan manual melalui **Actions → Build release APK → Run workflow**.
 
 Setelah build berhasil:
 
 1. Buka tab **Actions** di repository ini.
 2. Buka run build yang berhasil.
-3. Download artifact **ddvoicechanger-debug-apk**.
-4. Ekstrak ZIP dan install file `app-debug.apk` di HP Android.
+3. Download artifact **ddvoicechanger-release-apk**.
+4. Ekstrak ZIP dan install file `app-release.apk` di HP Android.
 
-APK yang dihasilkan adalah **debug APK** untuk testing, bukan release APK untuk Play Store.
+> Release ini di-sign dengan key sementara di GitHub Actions untuk testing. Karena key berubah pada tiap build, uninstall versi sebelumnya sebelum install build baru. Untuk distribusi atau Play Store, siapkan keystore release sendiri dan simpan sebagai GitHub secret.
 
 > Jika instalasi bentrok dengan APK asli karena package name sama, uninstall versi lama terlebih dahulu. Gunakan headset saat memakai mode real-time untuk menghindari feedback.
