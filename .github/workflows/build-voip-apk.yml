@@ -1,0 +1,53 @@
+name: Build VoIP Call Voice Changer (Experiment)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/build-voip-apk.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout experimental VoIP source
+        uses: actions/checkout@v4
+        with:
+          repository: SucceedHQ-innovations/voice-changer-android
+          path: voip-call-voice-changer
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          log-accepted-android-sdk-licenses: false
+          packages: "platform-tools platforms;android-34 build-tools;34.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build experimental release APK
+        run: |
+          cd voip-call-voice-changer/android
+          sed -i -E 's#gradle-[0-9.]+-bin\.zip#gradle-8.10.2-bin.zip#' gradle/wrapper/gradle-wrapper.properties
+          touch app/proguard-rules.pro
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace assembleRelease
+
+      - name: Upload experimental APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: voip-call-voice-changer-apk
+          path: voip-call-voice-changer/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
