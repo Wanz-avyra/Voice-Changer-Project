@@ -2,6 +2,8 @@
 
 APK Android real-time voice changer berbasis **Kotlin + Jetpack Compose**, dengan DSP suara real-time dan fitur rekam/share voice note.
 
+Tampilan baru bergaya **iOS + Liquid Glass**: kartu translucent, border highlight, segmented control, tombol pill, dan slider/toggle ala iOS.
+
 Source proyek ini berdasarkan:
 https://github.com/darshilsingh37-commits/ddvoicechanger-android
 

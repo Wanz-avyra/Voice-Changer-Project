@@ -8,12 +8,14 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -29,18 +32,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,11 +50,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -68,15 +68,15 @@ import com.ddvoicechanger.app.audio.VoiceMode
 import com.ddvoicechanger.app.audio.VoiceUiState
 import kotlin.math.roundToInt
 
-private val BgDark = Color(0xFF0A0E1A)
-private val CardBg = Color(0xFF111827)
-private val CardBorder = Color(0x22FFFFFF)
-private val AccentBlue = Color(0xFF3B82F6)
-private val AccentPink = Color(0xFFEC4899)
-private val AccentGreen = Color(0xFF22C55E)
-private val AccentRed = Color(0xFFEF4444)
-private val AccentAmber = Color(0xFFF59E0B)
-private val TextMuted = Color(0xFF94A3B8)
+private val IOSBlue = Color(0xFF0A84FF)
+private val IOSPurple = Color(0xFF5E5CE6)
+private val IOSPink = Color(0xFFFF2D55)
+private val IOSGreen = Color(0xFF30D158)
+private val IOSRed = Color(0xFFFF453A)
+private val IOSAmber = Color(0xFFFFD60A)
+private val IOSBackground = Color(0xFF070A12)
+private val IOSCardText = Color(0xFFF5F5F7)
+private val IOSMuted = Color(0xFF98A2B3)
 
 @Composable
 fun VoiceStudioScreen() {
@@ -138,12 +138,17 @@ fun VoiceStudioScreen() {
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xFF0F172A), BgDark, Color(0xFF070A12))
+                    listOf(Color(0xFF101828), IOSBackground, Color(0xFF030405))
                 )
             )
-            .statusBarsPadding()
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        IOSBackgroundGlow()
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
             StudioHeader(
                 state = state,
                 onToggleLive = {
@@ -155,120 +160,180 @@ fun VoiceStudioScreen() {
                 },
             )
 
-            PrimaryTabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = Color.Transparent,
-                contentColor = Color.White,
-            ) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = { Text("Voice Studio", fontWeight = FontWeight.SemiBold) },
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = { Text("WhatsApp & Calls", fontWeight = FontWeight.SemiBold) },
-                )
-            }
+            IOSSegmentedControl(
+                selectedTab = selectedTab,
+                onTabSelected = { selectedTab = it },
+            )
 
-            if (selectedTab == 0) {
-                StudioTabContent(
-                    state = state,
-                    onToggleRecord = {
-                        if (state.isRecordingNote) {
-                            VoiceEngineController.stopVoiceNoteRecording(stopEngineIfSilent = !state.isLiveActive || state.routeMode == OutputRouteMode.QUIET_RECORD)
-                        } else {
-                            if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                VoiceForegroundService.startVoiceNoteService(ctx)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                if (selectedTab == 0) {
+                    StudioTabContent(
+                        state = state,
+                        onToggleRecord = {
+                            if (state.isRecordingNote) {
+                                VoiceEngineController.stopVoiceNoteRecording(
+                                    stopEngineIfSilent = !state.isLiveActive || state.routeMode == OutputRouteMode.QUIET_RECORD
+                                )
                             } else {
-                                recordPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                    VoiceForegroundService.startVoiceNoteService(ctx)
+                                } else {
+                                    recordPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
                             }
-                        }
-                    },
-                    onShareNote = {
-                        val intent = VoiceEngineController.buildShareVoiceNoteIntent(ctx)
-                        if (intent != null) {
-                            ctx.startActivity(Intent.createChooser(intent, "Send Voice Note to WhatsApp / Chat"))
-                        }
-                    },
-                    onActivateCall = { requestPermissionsAndStartLive() },
-                )
-            } else {
-                CallsGuideTab()
+                        },
+                        onShareNote = {
+                            val intent = VoiceEngineController.buildShareVoiceNoteIntent(ctx)
+                            if (intent != null) {
+                                ctx.startActivity(Intent.createChooser(intent, "Send Voice Note to WhatsApp / Chat"))
+                            }
+                        },
+                        onActivateCall = { requestPermissionsAndStartLive() },
+                    )
+                } else {
+                    CallsGuideTab()
+                }
             }
         }
     }
 }
 
 @Composable
+private fun IOSBackgroundGlow() {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(IOSPurple.copy(alpha = 0.32f), Color.Transparent),
+                center = Offset(size.width * 0.15f, size.height * 0.12f),
+                radius = size.width * 0.95f,
+            )
+        )
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(IOSBlue.copy(alpha = 0.20f), Color.Transparent),
+                center = Offset(size.width * 0.95f, size.height * 0.35f),
+                radius = size.width * 0.85f,
+            )
+        )
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(IOSPink.copy(alpha = 0.12f), Color.Transparent),
+                center = Offset(size.width * 0.55f, size.height * 0.95f),
+                radius = size.width * 0.90f,
+            )
+        )
+    }
+}
+
+@Composable
 private fun StudioHeader(state: VoiceUiState, onToggleLive: () -> Unit) {
-    Surface(
+    LiquidGlassCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = CardBg,
-        border = BorderStroke(1.dp, CardBorder),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentPadding = 18.dp,
+        accent = if (state.isLiveActive) IOSRed else IOSBlue,
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(IOSBlue, IOSPurple))),
+                contentAlignment = Alignment.Center,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "ddvoicechanger",
-                        color = Color.White,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
+                Text("◉", color = Color.White, fontSize = 23.sp)
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    "ddvoicechanger",
+                    color = IOSMuted,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    "Voice Studio",
+                    color = IOSCardText,
+                    fontSize = 27.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.6).sp,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(if (state.isLiveActive) IOSGreen else IOSMuted)
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(if (state.isLiveActive) AccentGreen else TextMuted)
-                        )
-                        Text(
-                            state.statusText,
-                            color = TextMuted,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = Color(0xFF1E293B),
-                ) {
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        if (state.isLiveActive) "DSP: ${"%.1f".format(state.procMs)} ms" else "48 kHz · Ready",
-                        color = Color(0xFFCBD5E1),
+                        state.statusText,
+                        color = IOSMuted,
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
+            GlassPill(
+                text = if (state.isLiveActive) "DSP ${"%.1f".format(state.procMs)} ms" else "48 kHz · Ready",
+                accent = if (state.isLiveActive) IOSGreen else IOSBlue,
+            )
+        }
+        GlassButton(
+            text = if (state.isLiveActive) "■  Stop & Restore Clean Mic" else "▶  Start Voice Changer",
+            onClick = onToggleLive,
+            modifier = Modifier.fillMaxWidth(),
+            accent = if (state.isLiveActive) IOSRed else IOSBlue,
+        )
+    }
+}
 
-            Button(
-                onClick = onToggleLive,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (state.isLiveActive) AccentRed else AccentBlue
-                ),
+@Composable
+private fun IOSSegmentedControl(
+    selectedTab: Int,
+    onTabSelected: (Int) -> Unit,
+) {
+    val shape = RoundedCornerShape(999.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.08f))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        listOf("Studio", "Calls").forEachIndexed { index, label ->
+            val selected = selectedTab == index
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(shape)
+                    .background(if (selected) Color.White.copy(alpha = 0.18f) else Color.Transparent)
+                    .clickable { onTabSelected(index) }
+                    .padding(vertical = 9.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    if (state.isLiveActive) "■ Stop & Restore Clean Mic" else "▶ Start Voice Changer",
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    label,
+                    color = if (selected) Color.White else IOSMuted,
+                    fontSize = 13.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 )
             }
         }
@@ -288,75 +353,61 @@ private fun StudioTabContent(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         AnimatedVisibility(visible = state.callPromptPending) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = Color(0xFF172554),
-                border = BorderStroke(1.dp, AccentBlue),
-            ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Call Active on Clean Mic · Activate ${state.mode.title}?",
-                        color = Color.White,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
+            LiquidGlassCard(accent = IOSBlue) {
+                Text(
+                    "Call Active on Clean Mic",
+                    color = IOSCardText,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                )
+                Text(
+                    "Activate ${state.mode.title}?",
+                    color = IOSMuted,
+                    fontSize = 12.sp,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassButton("Activate Live", onActivateCall, accent = IOSGreen)
+                    GlassButton(
+                        "Keep Clean Mic",
+                        { VoiceEngineController.dismissCallPrompt(ctx) },
+                        secondary = true,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = onActivateCall,
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentGreen),
-                            shape = RoundedCornerShape(10.dp),
-                        ) {
-                            Text("Activate Live", color = Color.White, fontSize = 12.sp)
-                        }
-                        OutlinedButton(
-                            onClick = { VoiceEngineController.dismissCallPrompt(ctx) },
-                            shape = RoundedCornerShape(10.dp),
-                        ) {
-                            Text("Keep Clean Mic", color = Color.White, fontSize = 12.sp)
-                        }
-                    }
                 }
             }
         }
 
         if (state.errorText != null) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = Color(0xFF450A0A),
-                border = BorderStroke(1.dp, AccentRed),
-            ) {
+            LiquidGlassCard(accent = IOSRed) {
                 Text(
-                    state.errorText,
-                    color = Color(0xFFFECACA),
+                    state.errorText.orEmpty(),
+                    color = Color(0xFFFFD7D5),
                     fontSize = 12.sp,
-                    modifier = Modifier.padding(12.dp),
                 )
             }
         }
 
         if (state.routeMode == OutputRouteMode.MONITOR_HEADSET && !state.hasHeadsetOrUsbConnected) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = Color(0xFF422006),
-                border = BorderStroke(1.dp, AccentAmber.copy(alpha = 0.6f)),
-            ) {
+            LiquidGlassCard(accent = IOSAmber) {
                 Text(
-                    "Plug wired earphones or switch Route to 'Silent / Voice Note Only' so speakers do not echo into the mic.",
-                    color = Color(0xFFFDE68A),
+                    "Plug wired earphones or choose Silent / Voice Note Only so the speaker does not echo into the mic.",
+                    color = Color(0xFFFFF3C4),
                     fontSize = 12.sp,
-                    modifier = Modifier.padding(10.dp),
+                    lineHeight = 17.sp,
                 )
             }
         }
 
-        // 2x2 Voice Preset Cards
+        SectionHeader("Voice Presets", "4 modes")
         val modes = VoiceMode.entries
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 VoicePresetCard(modes[0], state.mode == modes[0], Modifier.weight(1f)) {
                     VoiceEngineController.selectMode(modes[0])
                 }
@@ -364,7 +415,10 @@ private fun StudioTabContent(
                     VoiceEngineController.selectMode(modes[1])
                 }
             }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 VoicePresetCard(modes[2], state.mode == modes[2], Modifier.weight(1f)) {
                     VoiceEngineController.selectMode(modes[2])
                 }
@@ -374,16 +428,15 @@ private fun StudioTabContent(
             }
         }
 
-        // Voice Tuning Card + Reset to Defaults
-        StudioCard {
+        LiquidGlassCard {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("VOICE TUNING", color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("Voice Tuning", color = IOSCardText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 TextButton(onClick = { VoiceEngineController.resetDefaults() }) {
-                    Text("↺ Reset to Defaults", color = AccentBlue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("↺ Reset", color = IOSBlue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             TuningSliderRow(
@@ -409,16 +462,15 @@ private fun StudioTabContent(
             )
         }
 
-        // Live Audio Monitor & Spectrum Card
-        StudioCard {
-            Text("LIVE AUDIO MONITOR", color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        LiquidGlassCard {
+            Text("Live Audio Monitor", color = IOSCardText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF060913))
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .height(58.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.Black.copy(alpha = 0.20f))
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.Bottom,
             ) {
@@ -426,57 +478,48 @@ private fun StudioTabContent(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height((6f + bar * 38f).dp)
-                            .clip(RoundedCornerShape(3.dp))
+                            .height((6f + bar * 40f).dp)
+                            .clip(RoundedCornerShape(4.dp))
                             .background(
                                 Brush.verticalGradient(
                                     listOf(
-                                        if (state.mode == VoiceMode.INDIAN_FEMALE) AccentPink else AccentBlue,
-                                        Color(0xFF6366F1),
+                                        if (state.mode == VoiceMode.INDIAN_FEMALE) IOSPink else IOSBlue,
+                                        IOSPurple,
                                     )
                                 )
                             )
                     )
                 }
             }
-            DbMeterRow("Mic In", state.micInDb, AccentBlue)
-            DbMeterRow("Voice Out", state.voiceOutDb, AccentGreen)
+            DbMeterRow("Mic In", state.micInDb, IOSBlue)
+            DbMeterRow("Voice Out", state.voiceOutDb, IOSGreen)
         }
 
-        // 1-Tap WhatsApp / Chat Voice Note Card
-        StudioCard {
-            Text("VOICE NOTE · SHARE TO WHATSAPP / TELEGRAM / DISCORD", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        LiquidGlassCard {
+            Text("Voice Note", color = IOSCardText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Share to WhatsApp, Telegram, or Discord",
+                color = IOSMuted,
+                fontSize = 12.sp,
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Button(
+                GlassButton(
+                    text = if (state.isRecordingNote) "■  Stop Recording" else "●  Record Voice Note",
                     onClick = onToggleRecord,
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (state.isRecordingNote) AccentRed else Color(0xFF1E293B)
-                    ),
-                ) {
-                    Text(
-                        if (state.isRecordingNote) "■ Stop Recording" else "● Record Voice Note",
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
+                    accent = if (state.isRecordingNote) IOSRed else IOSBlue,
+                    secondary = !state.isRecordingNote,
+                )
                 if (state.hasRecordedNote) {
-                    OutlinedButton(
+                    GlassButton(
+                        text = if (state.isPlayingNote) "■  Stop" else "▶  ${"%.1f".format(state.recordedDurationSec)}s",
                         onClick = { VoiceEngineController.togglePreviewPlayback() },
-                        shape = RoundedCornerShape(10.dp),
-                    ) {
-                        Text(
-                            if (state.isPlayingNote) "■ Stop" else "▶ ${"%.1f".format(state.recordedDurationSec)}s",
-                            color = Color.White,
-                            fontSize = 12.sp,
-                        )
-                    }
+                        secondary = true,
+                    )
                 }
             }
             if (state.hasRecordedNote) {
@@ -484,48 +527,45 @@ private fun StudioTabContent(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(
+                    GlassButton(
+                        text = "Share to Chats",
                         onClick = onShareNote,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen),
-                    ) {
-                        Text("Share to WhatsApp / Chats", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    }
-                    OutlinedButton(
+                        accent = IOSGreen,
+                    )
+                    GlassButton(
+                        text = "Clear",
                         onClick = { VoiceEngineController.deleteRecordedNote() },
-                        shape = RoundedCornerShape(10.dp),
-                    ) {
-                        Text("Clear", color = TextMuted, fontSize = 12.sp)
-                    }
+                        secondary = true,
+                    )
                 }
             }
         }
 
-        // Routing & Call Automation Card
-        StudioCard {
-            Text("ROUTING & CALL AUTOMATION", color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        LiquidGlassCard {
+            Text("Routing & Automation", color = IOSCardText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                OutputRouteMode.entries.forEach { r ->
+                OutputRouteMode.entries.forEach { route ->
                     FilterChip(
-                        selected = state.routeMode == r,
-                        onClick = { VoiceEngineController.setRouteMode(r) },
-                        label = { Text(r.label, fontSize = 11.5.sp) },
+                        selected = state.routeMode == route,
+                        onClick = { VoiceEngineController.setRouteMode(route) },
+                        label = { Text(route.label, fontSize = 11.sp) },
+                        shape = RoundedCornerShape(999.dp),
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = AccentBlue.copy(alpha = 0.25f),
+                            selectedContainerColor = IOSBlue.copy(alpha = 0.28f),
                             selectedLabelColor = Color.White,
-                            labelColor = TextMuted,
+                            labelColor = IOSMuted,
                         ),
                     )
                 }
             }
-            ToggleRow("Hear Transformed Output (Monitor)", state.monitorEnabled) {
+            ToggleRow("Hear Transformed Output", state.monitorEnabled) {
                 VoiceEngineController.setMonitorEnabled(it)
             }
-            ToggleRow("Call-Aware Prompt (Auto-restore on hangup)", state.autoCallPromptEnabled) {
+            ToggleRow("Call-Aware Prompt", state.autoCallPromptEnabled) {
                 VoiceEngineController.setAutoCallPrompt(it)
             }
             ToggleRow("Keep Running in Background", state.keepAliveInBackground) {
@@ -533,7 +573,7 @@ private fun StudioTabContent(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(20.dp))
     }
 }
 
@@ -544,48 +584,203 @@ private fun VoicePresetCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val activeAccent = if (mode == VoiceMode.INDIAN_FEMALE) AccentPink else AccentBlue
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        color = if (active) activeAccent.copy(alpha = 0.16f) else CardBg,
-        border = BorderStroke(
-            width = if (active) 1.5.dp else 1.dp,
-            color = if (active) activeAccent else CardBorder,
-        ),
+    val accent = if (mode == VoiceMode.INDIAN_FEMALE) IOSPink else IOSBlue
+    LiquidGlassCard(
+        modifier = modifier,
+        active = active,
+        accent = accent,
+        contentPadding = 14.dp,
+        onClick = onClick,
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = activeAccent.copy(alpha = 0.18f),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = 0.22f)),
+                contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    mode.badge,
-                    color = if (mode == VoiceMode.INDIAN_FEMALE) Color(0xFFFBCFE8) else Color(0xFF93C5FD),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                )
+                Text(modeIcon(mode), color = accent, fontSize = 15.sp)
             }
-            Text(mode.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Text(mode.description, color = TextMuted, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                mode.badge,
+                color = accent,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (active) {
+                Text("✓", color = accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Text(mode.title, color = IOSCardText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            mode.description,
+            color = IOSMuted,
+            fontSize = 11.sp,
+            lineHeight = 15.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+private fun modeIcon(mode: VoiceMode): String = when (mode) {
+    VoiceMode.INDIAN_FEMALE -> "✦"
+    VoiceMode.DEEP_BASS -> "▼"
+    VoiceMode.BROADCAST -> "●"
+    VoiceMode.BYPASS -> "○"
+}
+
+@Composable
+private fun SectionHeader(title: String, trailing: String? = null) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, color = IOSCardText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        if (trailing != null) {
+            Text(trailing, color = IOSMuted, fontSize = 12.sp)
         }
     }
 }
 
 @Composable
-private fun StudioCard(content: @Composable () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = CardBg,
-        border = BorderStroke(1.dp, CardBorder),
+private fun LiquidGlassCard(
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+    accent: Color = IOSBlue,
+    contentPadding: Dp = 16.dp,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(24.dp)
+    val clickModifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (active) 0.18f else 0.11f),
+                        accent.copy(alpha = if (active) 0.16f else 0.07f),
+                        Color.White.copy(alpha = 0.04f),
+                    )
+                )
+            )
+            .border(
+                width = if (active) 1.5.dp else 1.dp,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (active) 0.55f else 0.28f),
+                        accent.copy(alpha = if (active) 0.65f else 0.12f),
+                        Color.White.copy(alpha = 0.08f),
+                    )
+                ),
+                shape = shape,
+            )
+            .then(clickModifier),
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(contentPadding),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp)
+                    .height(1.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.42f),
+                                Color.Transparent,
+                            )
+                        )
+                    )
+            )
             content()
         }
+    }
+}
+
+@Composable
+private fun GlassPill(text: String, accent: Color = IOSBlue) {
+    val shape = RoundedCornerShape(999.dp)
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .background(accent.copy(alpha = 0.16f))
+            .border(1.dp, accent.copy(alpha = 0.35f), shape)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        Text(
+            text,
+            color = Color.White,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun GlassButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    accent: Color = IOSBlue,
+    secondary: Boolean = false,
+    enabled: Boolean = true,
+) {
+    val shape = RoundedCornerShape(999.dp)
+    val background = if (secondary) {
+        Brush.linearGradient(
+            listOf(
+                Color.White.copy(alpha = 0.14f),
+                Color.White.copy(alpha = 0.06f),
+            )
+        )
+    } else {
+        Brush.linearGradient(
+            listOf(
+                accent.copy(alpha = 0.95f),
+                accent.copy(alpha = 0.72f),
+            )
+        )
+    }
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(background)
+            .border(
+                1.dp,
+                Color.White.copy(alpha = if (secondary) 0.20f else 0.28f),
+                shape,
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            color = Color.White,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
     }
 }
 
@@ -598,18 +793,29 @@ private fun TuningSliderRow(
     onChange: (Float) -> Unit,
 ) {
     Column {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, color = Color.White, fontSize = 13.sp)
-            Text(display, color = Color(0xFFCBD5E1), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, color = IOSCardText, fontSize = 13.sp)
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+            ) {
+                Text(display, color = Color(0xFFD7E3FF), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
         Slider(
             value = value,
             onValueChange = onChange,
             valueRange = range,
             colors = SliderDefaults.colors(
-                thumbColor = AccentBlue,
-                activeTrackColor = AccentBlue,
-                inactiveTrackColor = Color(0xFF1E293B),
+                thumbColor = Color.White,
+                activeTrackColor = IOSBlue,
+                inactiveTrackColor = Color.White.copy(alpha = 0.16f),
             ),
         )
     }
@@ -623,7 +829,7 @@ private fun DbMeterRow(label: String, db: Float, color: Color) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(label, color = TextMuted, fontSize = 11.5.sp, modifier = Modifier.width(64.dp))
+        Text(label, color = IOSMuted, fontSize = 11.sp, modifier = Modifier.width(64.dp))
         LinearProgressIndicator(
             progress = { norm },
             modifier = Modifier
@@ -631,9 +837,14 @@ private fun DbMeterRow(label: String, db: Float, color: Color) {
                 .height(7.dp)
                 .clip(RoundedCornerShape(999.dp)),
             color = color,
-            trackColor = Color(0xFF1E293B),
+            trackColor = Color.White.copy(alpha = 0.12f),
         )
-        Text("${db.roundToInt()} dB", color = Color(0xFFCBD5E1), fontSize = 11.sp, modifier = Modifier.width(44.dp))
+        Text(
+            "${db.roundToInt()} dB",
+            color = Color(0xFFD7E3FF),
+            fontSize = 10.sp,
+            modifier = Modifier.width(44.dp),
+        )
     }
 }
 
@@ -644,8 +855,22 @@ private fun ToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = Color(0xFFE2E8F0), fontSize = 12.5.sp, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Text(
+            label,
+            color = Color(0xFFE5E7EB),
+            fontSize = 12.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = IOSGreen,
+                uncheckedThumbColor = Color.White,
+                uncheckedTrackColor = Color.White.copy(alpha = 0.18f),
+            ),
+        )
     }
 }
 
@@ -655,38 +880,53 @@ private fun CallsGuideTab() {
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        StudioCard {
-            Text("1. WhatsApp, Telegram & Discord Voice Notes", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Text(
-                "Tap 'Record Voice Note' in Voice Studio using any voice (Indian Female, Deep Bass Male, Broadcast), preview it, and tap 'Share to WhatsApp / Chats' to send directly in 1 tap.",
-                color = TextMuted,
-                fontSize = 12.5.sp,
-                lineHeight = 18.sp,
-            )
-        }
-        StudioCard {
-            Text("2. Live Phone, WhatsApp & Discord Calls", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Text(
-                "Stock unrooted Android does not allow apps to replace another app's internal microphone stream cleanly. For real-time live calls:\n" +
-                    "• USB-C / TRRS Loopback Adapter: Choose 'Headset / USB-C Loopback' and route the adapter output to your calling headset.\n" +
-                    "• External / Second-Device Call: Switch Route Mode to 'Speakerphone (External Call)' when calling on a nearby phone/PC.\n" +
-                    "• Windows Virtual Cable (100% Automatic): For internal desktop WhatsApp, Discord & Phone Link calls, use the PC ddvoicechanger app.",
-                color = TextMuted,
-                fontSize = 12.5.sp,
-                lineHeight = 18.sp,
-            )
-        }
-        StudioCard {
-            Text("3. Clean Mic Guarantee", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Text(
-                "Whenever you tap 'Stop & Restore Clean Mic' or hang up a call, ddvoicechanger releases AudioRecord/AudioTrack and restores Android AudioManager.MODE_NORMAL so normal calls always hear your natural voice.",
-                color = TextMuted,
-                fontSize = 12.5.sp,
-                lineHeight = 18.sp,
-            )
+        SectionHeader("Calls & Sharing", "iOS Glass Guide")
+        GuideCard(
+            number = "1",
+            title = "WhatsApp, Telegram & Discord Voice Notes",
+            body = "Open Studio, choose a voice, tap Record Voice Note, preview the result, then share it directly to your favorite chat app.",
+        )
+        GuideCard(
+            number = "2",
+            title = "Live Phone, WhatsApp & Discord Calls",
+            body = "Stock unrooted Android does not allow apps to replace another app's internal microphone stream cleanly. For real-time live calls:\n" +
+                "• USB-C / TRRS Loopback Adapter: choose Headset / USB-C Loopback and route the adapter output to your calling headset.\n" +
+                "• External / Second-Device Call: choose Speakerphone (External Call) when calling on a nearby phone or PC.\n" +
+                "• Windows Virtual Cable: for internal desktop WhatsApp, Discord & Phone Link calls, use the PC ddvoicechanger app.",
+        )
+        GuideCard(
+            number = "3",
+            title = "Clean Mic Guarantee",
+            body = "Whenever you tap Stop & Restore Clean Mic or hang up a call, the app releases AudioRecord/AudioTrack and restores Android AudioManager.MODE_NORMAL so normal calls always hear your natural voice.",
+        )
+        Spacer(modifier = Modifier.height(20.dp))
+    }
+}
+
+@Composable
+private fun GuideCard(number: String, title: String, body: String) {
+    LiquidGlassCard {
+        Row(verticalAlignment = Alignment.Top) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(IOSBlue.copy(alpha = 0.22f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(number, color = IOSBlue, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(title, color = IOSCardText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(body, color = IOSMuted, fontSize = 12.sp, lineHeight = 18.sp)
+            }
         }
     }
 }
