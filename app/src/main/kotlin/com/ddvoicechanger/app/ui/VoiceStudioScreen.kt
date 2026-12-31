@@ -401,29 +401,22 @@ private fun StudioTabContent(
             }
         }
 
-        SectionHeader("Voice Presets", "4 modes")
+        SectionHeader("Voice Presets", "${VoiceMode.entries.size} modes")
         val modes = VoiceMode.entries
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                VoicePresetCard(modes[0], state.mode == modes[0], Modifier.weight(1f)) {
-                    VoiceEngineController.selectMode(modes[0])
-                }
-                VoicePresetCard(modes[1], state.mode == modes[1], Modifier.weight(1f)) {
-                    VoiceEngineController.selectMode(modes[1])
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                VoicePresetCard(modes[2], state.mode == modes[2], Modifier.weight(1f)) {
-                    VoiceEngineController.selectMode(modes[2])
-                }
-                VoicePresetCard(modes[3], state.mode == modes[3], Modifier.weight(1f)) {
-                    VoiceEngineController.selectMode(modes[3])
+            modes.chunked(2).forEach { rowModes ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    rowModes.forEach { mode ->
+                        VoicePresetCard(mode, state.mode == mode, Modifier.weight(1f)) {
+                            VoiceEngineController.selectMode(mode)
+                        }
+                    }
+                    if (rowModes.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
                 }
             }
         }
@@ -632,10 +625,14 @@ private fun VoicePresetCard(
 }
 
 private fun modeIcon(mode: VoiceMode): String = when (mode) {
-    VoiceMode.INDIAN_FEMALE -> "✦"
-    VoiceMode.DEEP_BASS -> "▼"
+    VoiceMode.INDIAN_FEMALE, VoiceMode.CWE -> "✦"
+    VoiceMode.DEEP_BASS, VoiceMode.CWO -> "▼"
     VoiceMode.BROADCAST -> "●"
     VoiceMode.BYPASS -> "○"
+    VoiceMode.ROBOT -> "R"
+    VoiceMode.ALIEN -> "A"
+    VoiceMode.MONSTER -> "M"
+    VoiceMode.ECHO -> "≈"
 }
 
 @Composable
@@ -884,6 +881,20 @@ private fun CallsGuideTab() {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         SectionHeader("Calls & Sharing", "iOS Glass Guide")
+        LiquidGlassCard(accent = IOSAmber) {
+            Text(
+                "Panggilan cellular biasa tidak bisa diubah",
+                color = IOSCardText,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                "Android tanpa root membatasi app mengakses mic panggilan. Gunakan headset untuk real-time, rekaman voice note, atau aplikasi VoIP yang mendukung virtual microphone.",
+                color = Color(0xFFFFF3C4),
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+            )
+        }
         GuideCard(
             number = "1",
             title = "WhatsApp, Telegram & Discord Voice Notes",

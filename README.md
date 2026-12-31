@@ -4,6 +4,10 @@ APK Android real-time voice changer berbasis **Kotlin + Jetpack Compose**, denga
 
 Tampilan baru bergaya **iOS + Liquid Glass**: kartu translucent, border highlight, segmented control, tombol pill, dan slider/toggle ala iOS.
 
+Preset real-time tersedia untuk **CWE (cewe), CWO (cowok), Robot, Alien, Monster, Echo**, serta preset studio lainnya. Robot memakai ring modulation + bitcrush, sedangkan Echo memakai delay feedback.
+
+> Panggilan cellular biasa tidak dapat diubah oleh aplikasi ini pada Android tanpa root. Gunakan mic → headset untuk monitoring real-time, rekam voice note, atau integrasikan engine ke aplikasi VoIP yang mendukung virtual microphone.
+
 Source proyek ini berdasarkan:
 https://github.com/darshilsingh37-commits/ddvoicechanger-android
 

@@ -59,6 +59,60 @@ enum class VoiceMode(
         defaultFormantSt = 0.0f,
         defaultGateDb = -58f,
     ),
+    CWE(
+        id = "cwe",
+        title = "CWE · Cewe",
+        badge = "Real-time",
+        description = "Suara cewe cerah untuk mic, rekaman, dan VoIP",
+        defaultPitchSt = 7.5f,
+        defaultFormantSt = 3.0f,
+        defaultGateDb = -62f,
+    ),
+    CWO(
+        id = "cwo",
+        title = "CWO · Cowok",
+        badge = "Real-time",
+        description = "Suara cowok dalam, hangat, dan natural",
+        defaultPitchSt = -4.5f,
+        defaultFormantSt = -2.5f,
+        defaultGateDb = -52f,
+    ),
+    ROBOT(
+        id = "robot",
+        title = "Robot",
+        badge = "Ring + Crush",
+        description = "Ring modulation + bitcrush untuk suara robot real-time",
+        defaultPitchSt = -1.5f,
+        defaultFormantSt = 0.0f,
+        defaultGateDb = -55f,
+    ),
+    ALIEN(
+        id = "alien",
+        title = "Alien",
+        badge = "Ring FX",
+        description = "Pitch tinggi dengan ring modulation ala alien",
+        defaultPitchSt = 5.0f,
+        defaultFormantSt = 4.0f,
+        defaultGateDb = -58f,
+    ),
+    MONSTER(
+        id = "monster",
+        title = "Monster",
+        badge = "Deep FX",
+        description = "Suara dalam dan kasar untuk efek horor",
+        defaultPitchSt = -7.0f,
+        defaultFormantSt = -4.0f,
+        defaultGateDb = -48f,
+    ),
+    ECHO(
+        id = "echo",
+        title = "Echo",
+        badge = "Delay FX",
+        description = "Delay real-time untuk suara lebih dramatis",
+        defaultPitchSt = 0.0f,
+        defaultFormantSt = 0.0f,
+        defaultGateDb = -58f,
+    ),
 }
 
 data class TuningParams(
@@ -187,6 +241,12 @@ class VoiceDspEngine(private val sampleRate: Int = 48000) {
     private var compEnv = 0f
     private var compGain = 1f
 
+    private var ringPhase = 0.0
+    private var crushHold = 0f
+    private var crushCounter = 0
+    private val echoBuffer = FloatArray(sampleRate)
+    private var echoPos = 0
+
     @Volatile
     var params: TuningParams = TuningParams()
         private set
@@ -203,12 +263,14 @@ class VoiceDspEngine(private val sampleRate: Int = 48000) {
         configureEq(newParams)
         if (prevMode != newParams.mode) {
             resetBuffersOnly()
+            resetEffects()
         }
     }
 
     @Synchronized
     fun reset() {
         resetBuffersOnly()
+        resetEffects()
         hpFilter.reset()
         eqLowShelf.reset()
         eqMid.reset()
@@ -230,9 +292,17 @@ class VoiceDspEngine(private val sampleRate: Int = 48000) {
         posFrac = 0.0
     }
 
+    private fun resetEffects() {
+        ringPhase = 0.0
+        crushHold = 0f
+        crushCounter = 0
+        echoBuffer.fill(0f)
+        echoPos = 0
+    }
+
     private fun configureEq(p: TuningParams) {
         when (p.mode) {
-            VoiceMode.INDIAN_FEMALE -> {
+            VoiceMode.INDIAN_FEMALE, VoiceMode.CWE -> {
                 val fBoost = (p.formantSemitones * 1.15).coerceIn(-4.0, 5.5)
                 eqLowShelf.setShelf(180.0, (-3.2 - fBoost * 0.45).coerceIn(-6.5, 2.0), 0.8, sampleRate, high = false)
                 eqMid.setPeaking(340.0, -2.0, 1.0, sampleRate)
@@ -240,7 +310,7 @@ class VoiceDspEngine(private val sampleRate: Int = 48000) {
                 eqDeHarsh.setPeaking(5400.0, -2.2, 1.3, sampleRate)
                 eqAirShelf.setShelf(9000.0, 1.4, 0.75, sampleRate, high = true)
             }
-            VoiceMode.DEEP_BASS -> {
+            VoiceMode.DEEP_BASS, VoiceMode.CWO, VoiceMode.MONSTER -> {
                 val throat = ((p.pitchSemitones - p.formantSemitones) * 1.2).coerceIn(-4.0, 4.5)
                 eqLowShelf.setShelf(115.0, 3.2 + max(0.0, throat * 0.5), 0.75, sampleRate, high = false)
                 eqMid.setPeaking(380.0, -2.0, 1.2, sampleRate)
@@ -248,7 +318,7 @@ class VoiceDspEngine(private val sampleRate: Int = 48000) {
                 eqDeHarsh.setPeaking(5600.0, -0.8, 1.2, sampleRate)
                 eqAirShelf.setShelf(9500.0, 1.2, 0.75, sampleRate, high = true)
             }
-            VoiceMode.BROADCAST -> {
+            VoiceMode.BROADCAST, VoiceMode.ECHO -> {
                 val tilt = ((p.pitchSemitones - p.formantSemitones) * 0.8).coerceIn(-3.0, 3.0)
                 eqLowShelf.setShelf(115.0, 3.0 + tilt * 0.3, 0.75, sampleRate, high = false)
                 eqMid.setPeaking(380.0, -2.2, 1.2, sampleRate)
@@ -263,6 +333,14 @@ class VoiceDspEngine(private val sampleRate: Int = 48000) {
                 eqPresence.setPeaking(3000.0, (tilt * 0.5).coerceIn(-4.0, 4.0), 1.0, sampleRate)
                 eqDeHarsh.setPeaking(5500.0, 0.0, 1.0, sampleRate)
                 eqAirShelf.setShelf(9000.0, 0.0, 0.75, sampleRate, high = true)
+            }
+            else -> {
+                // Robot and Alien use a brighter, slightly hollow EQ before their FX stage.
+                eqLowShelf.setShelf(130.0, 1.8, 0.8, sampleRate, high = false)
+                eqMid.setPeaking(420.0, -3.0, 1.1, sampleRate)
+                eqPresence.setPeaking(2900.0, 3.8, 1.0, sampleRate)
+                eqDeHarsh.setPeaking(5800.0, -3.0, 1.2, sampleRate)
+                eqAirShelf.setShelf(9800.0, -1.5, 0.75, sampleRate, high = true)
             }
         }
     }
@@ -287,7 +365,56 @@ class VoiceDspEngine(private val sampleRate: Int = 48000) {
         eqDeHarsh.processInPlace(output, count)
         eqAirShelf.processInPlace(output, count)
 
+        applyModeEffect(output, count, p.mode)
         applyCompressorLimiter(output, count, p.mode)
+    }
+
+    private fun applyModeEffect(buf: FloatArray, count: Int, mode: VoiceMode) {
+        when (mode) {
+            VoiceMode.ROBOT -> {
+                val phaseStep = 2.0 * PI * 55.0 / sampleRate
+                repeat(count) { i ->
+                    val ring = sin(ringPhase).toFloat()
+                    val dry = buf[i]
+                    val shaped = 0.30f * dry + 0.70f * dry * ring
+                    if (crushCounter == 0) {
+                        crushHold = floor(shaped * 10.0 + 0.5).toFloat() / 10.0f
+                    }
+                    buf[i] = (0.88f * crushHold).coerceIn(-0.95f, 0.95f)
+                    crushCounter = (crushCounter + 1) % 4
+                    ringPhase += phaseStep
+                    if (ringPhase >= 2.0 * PI) ringPhase -= 2.0 * PI
+                }
+            }
+            VoiceMode.ALIEN -> {
+                val phaseStep = 2.0 * PI * 90.0 / sampleRate
+                repeat(count) { i ->
+                    val ring = sin(ringPhase).toFloat()
+                    val dry = buf[i]
+                    buf[i] = (0.55f * dry + 0.45f * dry * ring).coerceIn(-0.95f, 0.95f)
+                    ringPhase += phaseStep
+                    if (ringPhase >= 2.0 * PI) ringPhase -= 2.0 * PI
+                }
+            }
+            VoiceMode.MONSTER -> {
+                for (i in 0 until count) {
+                    buf[i] = (1.6 * tanh(buf[i].toDouble() * 1.6)).toFloat()
+                }
+            }
+            VoiceMode.ECHO -> {
+                val delaySamples = (sampleRate * 0.28).toInt().coerceAtLeast(1)
+                for (i in 0 until count) {
+                    val readPos = (echoPos - delaySamples + echoBuffer.size) % echoBuffer.size
+                    val delayed = echoBuffer[readPos]
+                    val dry = buf[i]
+                    val wet = dry + delayed * 0.42f
+                    echoBuffer[echoPos] = (dry + delayed * 0.30f).coerceIn(-0.95f, 0.95f)
+                    echoPos = (echoPos + 1) % echoBuffer.size
+                    buf[i] = wet.coerceIn(-0.95f, 0.95f)
+                }
+            }
+            else -> Unit
+        }
     }
 
     private fun applyGateInPlace(buf: FloatArray, count: Int, thresholdDb: Float) {
@@ -401,13 +528,13 @@ class VoiceDspEngine(private val sampleRate: Int = 48000) {
         val ratio: Double
         val makeupDb: Double
         when (mode) {
-            VoiceMode.DEEP_BASS -> {
+            VoiceMode.DEEP_BASS, VoiceMode.CWO, VoiceMode.MONSTER -> {
                 thresholdDb = -18.0; ratio = 2.4; makeupDb = 2.5
             }
-            VoiceMode.BROADCAST -> {
+            VoiceMode.BROADCAST, VoiceMode.ECHO -> {
                 thresholdDb = -18.0; ratio = 2.6; makeupDb = 3.0
             }
-            VoiceMode.INDIAN_FEMALE -> {
+            VoiceMode.INDIAN_FEMALE, VoiceMode.CWE -> {
                 thresholdDb = -16.0; ratio = 2.2; makeupDb = 2.2
             }
             VoiceMode.BYPASS -> {
@@ -415,6 +542,9 @@ class VoiceDspEngine(private val sampleRate: Int = 48000) {
                     buf[i] = (0.95 * tanh(buf[i].toDouble() / 0.95)).toFloat()
                 }
                 return
+            }
+            else -> {
+                thresholdDb = -16.0; ratio = 2.8; makeupDb = 1.5
             }
         }
 
