@@ -40,6 +40,7 @@ jobs:
       - name: Build experimental release APK
         run: |
           cd voip-call-voice-changer/android
+          sed -i 's#applicationId = "com.voicechanger"#applicationId = "com.wanzavyra.voipcall"#' app/build.gradle.kts
           sed -i -E 's#gradle-[0-9.]+-bin\.zip#gradle-8.10.2-bin.zip#' gradle/wrapper/gradle-wrapper.properties
           touch app/proguard-rules.pro
           chmod +x gradlew
