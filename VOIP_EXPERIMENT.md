@@ -6,4 +6,6 @@ Workflow `.github/workflows/build-voip-apk.yml` mengambil source repo tersebut l
 
 APK eksperimen menggunakan applicationId `com.wanzavyra.voipcall` untuk menghindari signature conflict dengan instalasi app `com.voicechanger` yang sudah ada.
 
+Build icon fix menambahkan drawable launcher microphone dan memperbaiki adaptive icon agar logo tidak kosong di home screen.
+
 > **Penting:** source repo #1 menggunakan acoustic coupling: audio hasil ubahan diputar melalui speaker dan ditangkap lagi oleh mikrofon. Ini bukan virtual microphone dan dapat menimbulkan feedback atau hasil yang tidak konsisten pada panggilan WhatsApp/Telegram. APK ini hanya untuk eksperimen, bukan jaminan pengubahan suara panggilan cellular.
